@@ -90,7 +90,7 @@ class ModelHost(
             HostState(HostState.Status.UNREACHABLE, _state.value.models)
         }
         if (next.status == HostState.Status.CONNECTED) {
-            val emb = next.models[Categories.EMBEDDING]?.takeIf { it.ready }?.id.orEmpty()
+            val emb = next.models[Categories.EMBEDDING]?.takeIf { it.ready }?.let { embeddingKey(it.id, it.version) }.orEmpty()
             if (settings.embeddingModelId.first() != emb) settings.setEmbeddingModelId(emb)
             val chat = next.models[Categories.LLM]?.takeIf { it.ready }?.id.orEmpty()
             if (settings.chatModelId.first() != chat) settings.setChatModelId(chat)
@@ -188,6 +188,12 @@ private class RemoteTextModel(private val client: OndolSaemClient, info: ModelIn
     }
 }
 
+/**
+ * The id stored with vectors: the model id, plus the host's version when it is not the first. OndolSaem bumps the
+ * version when the same model gives other vectors (its NPU build, for one), so those vectors are re-made, not mixed.
+ */
+fun embeddingKey(id: String, version: Int): String = if (version <= 1) id else "$id#v$version"
+
 /** Thrown when the host started answering with another embedding model than the one this proxy stands for. */
 class EmbeddingModelChangedException(expected: String, actual: String) :
     IllegalStateException("embedding model changed in OndolSaem: $expected -> $actual")
@@ -195,10 +201,11 @@ class EmbeddingModelChangedException(expected: String, actual: String) :
 private class RemoteEmbedder(
     private val client: OndolSaemClient, info: ModelInfo, private val priority: Int, private val onMismatch: () -> Unit,
 ) : Embedder {
-    override val modelId: String = info.id
+    override val modelId: String = embeddingKey(info.id, info.version)
 
     private fun check(r: io.github.taehunkim.ondolsaem.EmbeddingResult): FloatArray {
-        if (r.modelId != modelId) { onMismatch(); throw EmbeddingModelChangedException(modelId, r.modelId) }
+        val key = embeddingKey(r.modelId, r.modelVersion)
+        if (key != modelId) { onMismatch(); throw EmbeddingModelChangedException(modelId, key) }
         return r.vector
     }
 

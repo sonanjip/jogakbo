@@ -73,8 +73,9 @@ Playback (`ui/notes/AudioPlayer`, `MediaPlayer`) seeks when a cue is tapped; You
 
 - `NoteIndexer`: chunks = the summary (with the note title) + the original through `text/MarkdownChunker` (heading
   path as chunk title, `text/TextChunker` fallback). Each chunk is embedded with `embedDocument(text, title)`
-  (`retryShorter` on the 1024-token limit). `embedKey = "<model>|n<NOTE_VERSION>"`; a note is embedded again when
-  `embeddedAt < updatedAt` or the key differs (model change in OndolSaem).
+  (`retryShorter` on the 1024-token limit). `embedKey = "<model>|n<NOTE_VERSION>"`, where `<model>` is `embeddingKey(id, version)` (`ml/ModelHost.kt`: the id, plus `#vN`
+  when OndolSaem reports another version, as for its NPU build); a note is embedded again when
+  `embeddedAt < updatedAt` or the key differs (model change in OndolSaem, NPU on or off).
 - Timing of the summary, embedding and tags of a new note: the mode below is the default (IMMEDIATE = now). A note can
   override it (`notes/Timing`, `"now": true|false` in `sourceMeta`, set by the "Summarize, index and tag now" checkbox
   of the editor and of the add-link/audio dialog). A later summary is `JobState.DEFERRED` (no job); the SCHEDULED, IDLE

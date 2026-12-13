@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,6 +54,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.taehunkim.jogakbo.R
 import io.github.taehunkim.jogakbo.data.db.CueEntity
 import io.github.taehunkim.jogakbo.data.db.JobState
+import io.github.taehunkim.jogakbo.data.db.SummaryPause
+import io.github.taehunkim.jogakbo.data.db.SummaryRun
 import io.github.taehunkim.jogakbo.data.db.NoteEntity
 import io.github.taehunkim.jogakbo.data.db.NoteKind
 import io.github.taehunkim.jogakbo.notes.Bodies
@@ -83,6 +86,7 @@ fun NoteDetailScreen(noteId: Long, onBack: () -> Unit, onEdit: () -> Unit, onEdi
     var summarizeDialog by remember { mutableStateOf(false) }
     var askChat by remember { mutableStateOf(false) }
     val n = note
+    val summaryRun by remember(noteId) { c.db.noteDao().observeSummaryRun(noteId) }.collectAsStateWithLifecycle(null)
     if (askChat) {
         // the chat is the Malbotdari app: hand it this note, or say where to get it
         androidx.compose.runtime.LaunchedEffect(Unit) { if (io.github.taehunkim.jogakbo.Malbotdari.open(ctx, listOf(noteId))) askChat = false }
@@ -134,7 +138,8 @@ fun NoteDetailScreen(noteId: Long, onBack: () -> Unit, onEdit: () -> Unit, onEdi
             NoteTags(noteId)
             NoteProcessingCard(n)
             SourceState(n) { scope.launch { c.notes.retrySource(noteId) } }
-            SummaryCard(n, onSummarize = { summarizeDialog = true }, onEdit = onEditSummary)
+            SummaryCard(n, summaryRun, onSummarize = { summarizeDialog = true },
+                onResume = { scope.launch { c.notes.resumeSummary(noteId) } }, onEdit = onEditSummary)
             val audio = remember(n.audioFile) { c.notes.audioFile(n) }
             val player = audio?.let { rememberPlayer(it) }
             if (player != null) AudioPlayerBar(player)
@@ -174,7 +179,7 @@ fun NoteDetailScreen(noteId: Long, onBack: () -> Unit, onEdit: () -> Unit, onEdi
         confirmButton = { TextButton(onClick = { confirmDelete = false; scope.launch { c.notes.delete(noteId); onMain { onBack() } } }, modifier = Modifier.testTag("delete_confirm")) { Text(stringResource(R.string.action_delete)) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
     )
-    if (summarizeDialog && n != null) SummarizeDialog(n, onDismiss = { summarizeDialog = false }) { prompt ->
+    if (summarizeDialog && n != null) SummarizeDialog(n, restarting = summaryRun != null, onDismiss = { summarizeDialog = false }) { prompt ->
         summarizeDialog = false
         scope.launch { c.notes.requestSummary(noteId, prompt) }
     }
@@ -220,9 +225,15 @@ private fun SourceState(n: NoteEntity, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun SummaryCard(n: NoteEntity, onSummarize: () -> Unit, onEdit: () -> Unit) {
+private fun SummaryCard(n: NoteEntity, run: SummaryRun?, onSummarize: () -> Unit, onResume: () -> Unit, onEdit: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(true) }
     val busy = n.summaryState == JobState.QUEUED || n.summaryState == JobState.RUNNING
+    val retryAt = run?.retryAt ?: 0
+    var waitingForTime by remember(retryAt) { mutableStateOf(retryAt > System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(retryAt) {
+        kotlinx.coroutines.delay((retryAt - System.currentTimeMillis()).coerceAtLeast(0))
+        waitingForTime = false
+    }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().animateContentSize().testTag("summary_card")) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +241,18 @@ private fun SummaryCard(n: NoteEntity, onSummarize: () -> Unit, onEdit: () -> Un
                 if (n.summaryEdited) Text(stringResource(R.string.summary_edited), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(end = 4.dp))
                 if (n.summary != null) IconButton(onClick = { open = !open }) { Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null) }
             }
-            when {
+            if (run != null) {
+                SummaryProgressBar(run, busy)
+                if (waitingForTime) {
+                    val context = LocalContext.current
+                    val date = android.text.format.DateFormat.getMediumDateFormat(context).format(retryAt)
+                    val time = android.text.format.DateFormat.getTimeFormat(context).format(retryAt)
+                    Text(stringResource(R.string.summary_retry_at, date, time))
+                }
+                if (run.pause == SummaryPause.ERROR && !n.summaryError.isNullOrBlank()) {
+                    Text(n.summaryError, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("summary_error"))
+                }
+            } else when {
                 busy -> {
                     Text(stringResource(R.string.state_summarizing), style = MaterialTheme.typography.bodyMedium)
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -242,9 +264,18 @@ private fun SummaryCard(n: NoteEntity, onSummarize: () -> Unit, onEdit: () -> Un
             else if (n.summary == null && !busy && n.summaryState != JobState.FAILED) Text(stringResource(R.string.summary_none), style = MaterialTheme.typography.bodySmall)
             n.summaryPrompt?.takeIf { open }?.let { Text(stringResource(R.string.summary_prompt_used, it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             val sourceReady = n.sourceState == JobState.NONE || n.sourceState == JobState.DONE
+            if (!busy && run != null && run.pause !in setOf(SummaryPause.CHANGED, SummaryPause.NONE)) {
+                Button(onClick = onResume, enabled = !waitingForTime && sourceReady, modifier = Modifier.testTag("resume_summary")) {
+                    Text(stringResource(R.string.action_resume_summary))
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onSummarize, enabled = !busy && sourceReady, modifier = Modifier.testTag("summarize")) {
-                    Text(stringResource(if (n.summary == null) R.string.action_summarize else R.string.action_summarize_again))
+                OutlinedButton(onClick = onSummarize, enabled = !busy && sourceReady && !waitingForTime, modifier = Modifier.testTag("summarize")) {
+                    Text(stringResource(when {
+                        run != null -> R.string.action_restart_summary
+                        n.summary == null -> R.string.action_summarize
+                        else -> R.string.action_summarize_again
+                    }))
                 }
                 if (n.summary != null || sourceReady) TextButton(onClick = onEdit, enabled = !busy, modifier = Modifier.testTag("edit_summary")) {
                     Text(stringResource(if (n.summary == null) R.string.action_write_summary else R.string.action_edit_summary))
@@ -256,12 +287,16 @@ private fun SummaryCard(n: NoteEntity, onSummarize: () -> Unit, onEdit: () -> Un
 
 /** Summarize (again), with an optional instruction; asks first when it would replace a summary the user edited. */
 @Composable
-private fun SummarizeDialog(n: NoteEntity, onDismiss: () -> Unit, onConfirm: (String?) -> Unit) {
+private fun SummarizeDialog(n: NoteEntity, restarting: Boolean, onDismiss: () -> Unit, onConfirm: (String?) -> Unit) {
     var prompt by remember { mutableStateOf(n.summaryPrompt.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("summarize_dialog"),
-        title = { Text(stringResource(if (n.summary == null) R.string.action_summarize else R.string.action_summarize_again)) },
+        title = { Text(stringResource(when {
+            restarting -> R.string.action_restart_summary
+            n.summary == null -> R.string.action_summarize
+            else -> R.string.action_summarize_again
+        })) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (n.summaryEdited) Text(stringResource(R.string.summary_overwrite_edited), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("overwrite_warning"))

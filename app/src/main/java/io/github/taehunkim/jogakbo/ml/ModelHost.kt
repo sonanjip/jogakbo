@@ -117,10 +117,15 @@ class ModelHost(
     /** Null when the host or its language model is missing. Loading the model can take a while (the call waits). */
     suspend fun text(): Lease<TextModel>? {
         textOverride?.let { f -> return f()?.let { m -> Lease(m) { } } }
-        val lease = hostLease(Categories.LLM) ?: return null
-        val info = known(Categories.LLM)
-        if (info == null || !info.ready) { lease.close(); return null }
+        val info = known(Categories.LLM)?.takeIf { it.ready } ?: return null
+        val lease = client.acquire(Categories.LLM)
         return Lease(RemoteTextModel(client, info)) { lease.close() }
+    }
+
+    suspend fun isCurrentTextModel(model: TextModel): Boolean {
+        val info = client.activeModel(Categories.LLM) ?: return false
+        return info.id == model.modelId && info.version == model.modelVersion &&
+            (info.contextTokens.takeIf { it > 0 } ?: 4096) == model.contextTokens
     }
 
     /** Null when the host or its embedding model is missing. [background]: embedding notes (waits behind searches). */
@@ -175,8 +180,12 @@ class ModelHost(
     }
 }
 
-private class RemoteTextModel(private val client: OndolSaemClient, info: ModelInfo) : TextModel {
+private class RemoteTextModel(
+    private val client: OndolSaemClient,
+    info: ModelInfo,
+) : TextModel {
     override val modelId: String = info.id
+    override val modelVersion: Int = info.version
     override val contextTokens: Int = info.contextTokens.takeIf { it > 0 } ?: 4096
 
     override suspend fun generate(system: String, user: String, onToken: (String) -> Unit): String {

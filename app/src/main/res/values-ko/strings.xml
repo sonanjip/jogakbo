@@ -316,4 +316,19 @@
     <string name="processing_tags_no_model">태깅하려면 온돌샘의 판단 모델이 필요합니다.</string>
     <string name="processing_source_wait">원문 처리가 끝난 뒤 다시 실행하세요.</string>
     <string name="processing_failed_hint">처리하지 못했습니다. 이전 결과는 유지됩니다. 다시 실행하세요.</string>
+    <string name="summary_progress_parts">부분 요약 %1$d/%2$d 완료 · %3$d개 남음</string>
+    <string name="summary_progress_merge">통합 요약 %1$d단계 · %2$d/%3$d 완료 · %4$d개 남음</string>
+    <string name="summary_progress_final">최종 요약 생성 중</string>
+    <string name="summary_pause_retry">모델의 응답이 끊겼습니다. 진행 내용을 저장했습니다.</string>
+    <string name="summary_pause_busy">Gemini Nano가 사용 중입니다. 진행 내용을 저장했습니다.</string>
+    <string name="summary_pause_quota">Gemini Nano 사용량 한도에 도달했습니다. 진행 내용을 저장했습니다.</string>
+    <string name="summary_pause_foreground">Gemini Nano로 이어가려면 조각보를 열어 두세요.</string>
+    <string name="summary_pause_model">언어 모델을 사용할 수 없습니다. 진행 내용을 저장했습니다.</string>
+    <string name="summary_pause_changed">원문, 지시문, 언어 또는 모델이 바뀌었습니다. 새 요약을 시작하세요.</string>
+    <string name="summary_pause_stopped">요약을 멈췄습니다. 진행 내용을 저장했습니다.</string>
+    <string name="summary_pause_error">요약이 중단되었습니다. 진행 내용을 저장했습니다.</string>
+    <string name="summary_retry_at">%1$s %2$s부터 이어할 수 있습니다.</string>
+    <string name="action_resume_summary">요약 이어하기</string>
+    <string name="action_restart_summary">처음부터 다시 요약</string>
+    <string name="summary_progress_final_pending">최종 요약 1개 남음</string>
 </resources>

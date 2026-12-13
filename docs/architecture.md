@@ -14,7 +14,7 @@ search, and serves them to other apps over a bound service. All AI runs in the c
 | `tags` (2) | The user's tags: `name` (unique, case-insensitive), `description`, `ordinal` |
 | `note_tags` (2) | One answer per note and tag: `state` (AUTO_YES, SUGGESTED, AUTO_NO from the decision model; MANUAL, REJECTED from the user), `score`, `modelId`, `at` |
 
-Migrations: `MIGRATION_1_2` (0.2.0) adds `notes.taggedAt` and the two tag tables (`MigrationTest`).
+Migrations: schema 2 adds tags. Schema 3 adds `summary_runs` and `summary_steps`. `MigrationTest` checks preservation of older notes and summaries.
 
 Settings (`data/prefs/SettingsStore`, DataStore): embedding mode and schedule, the global summary prompt, the summary
 language (ORIGINAL or APP), auto-summary per kind, automatic tagging and whether the example tags were added,
@@ -48,9 +48,17 @@ onboarding, approvals of other apps, and the mirrored model ids (language, embed
   the script shows it (Hangul → Korean, kana → Japanese, Han → Chinese): a small model otherwise drifts into the
   English of the prompt. `summary/Tokens` estimates tokens (Hangul/CJK one per character, else 3.2 characters per token). Text that
   fits `contextTokens − prompt − answer reserve` is one call; longer text is cut at paragraph, line, sentence and
-  word boundaries, each part becomes bullet notes (map), and the notes are summarized (reduce, again in parts if
-  needed, up to 3 levels). An "exceeds" error from the host retries with parts 0.6× as large. Each call has a fresh
-  conversation key and background priority.
+  word boundaries, preferring section boundaries. Each part becomes bullet notes. The notes are reduced in one
+  or more stages, up to six reduction levels and 256 calls. An input limit error splits only the rejected part.
+  Each call uses a fresh conversation key.
+  - `summary_runs` records stage progress, pause reason, earliest retry date, and a signature of the input and model.
+    `summary_steps` stores model responses and the decisions to split oversize inputs. The saved response and its
+    progress commit together. On completion the final summary replaces the old one and the intermediate rows are
+    deleted in the same transaction. A generation ID prevents work for an old request from saving into a new one.
+  - Explicit and bulk jobs use the same runner. Retry work is keyed by note, generation and retry date. Opening
+    the app resumes Nano work that required an open screen. Manual stop preserves rows and disables auto resume.
+    The app stops automatic retries after five consecutive transient failures or a second long quota rejection.
+    The app checks the model and input signature before reusing results.
 
 ## Recordings (`record/`)
 

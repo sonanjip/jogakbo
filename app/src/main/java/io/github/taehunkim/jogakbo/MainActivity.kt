@@ -16,6 +16,8 @@ import io.github.taehunkim.jogakbo.ui.Target
 import io.github.taehunkim.jogakbo.ui.notes.Shared
 import io.github.taehunkim.jogakbo.ui.theme.AppTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import io.github.taehunkim.jogakbo.data.db.SummaryPause
 import kotlinx.coroutines.launch
 
 open class MainActivity : AppCompatActivity() {
@@ -39,7 +41,18 @@ open class MainActivity : AppCompatActivity() {
         super.onStart()
         // back from OndolSaem (a model downloaded, this app allowed): check again
         val c = (application as JogakboApp).container
-        lifecycleScope.launch { c.models.refresh() }
+        c.activityStarted()
+        lifecycleScope.launch {
+            for (run in c.db.noteDao().observeSummaryRuns().first()) {
+                if (run.pause == SummaryPause.FOREGROUND && run.autoResume) c.jobs.recoverSummary(run.noteId)
+            }
+            c.models.refresh()
+        }
+    }
+
+    override fun onStop() {
+        (application as JogakboApp).container.activityStopped()
+        super.onStop()
     }
 
     private fun handle(intent: Intent?) {

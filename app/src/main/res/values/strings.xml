@@ -316,4 +316,19 @@
     <string name="processing_tags_no_model">A decision model in OndolSaem is needed to tag this note.</string>
     <string name="processing_source_wait">Wait until the original is ready, then try again.</string>
     <string name="processing_failed_hint">The operation failed. Previous results were kept. Try again.</string>
+    <string name="summary_progress_parts">Parts %1$d/%2$d complete · %3$d remaining</string>
+    <string name="summary_progress_merge">Combining · Round %1$d · %2$d/%3$d complete · %4$d remaining</string>
+    <string name="summary_progress_final">Writing the final summary</string>
+    <string name="summary_pause_retry">The model stopped responding. Progress saved.</string>
+    <string name="summary_pause_busy">Gemini Nano is busy. Progress saved.</string>
+    <string name="summary_pause_quota">Gemini Nano reached its usage limit. Progress saved.</string>
+    <string name="summary_pause_foreground">Keep Jogakbo open to continue with Gemini Nano.</string>
+    <string name="summary_pause_model">The language model is unavailable. Progress saved.</string>
+    <string name="summary_pause_changed">The original, instructions, language, or model changed. Start a new summary.</string>
+    <string name="summary_pause_stopped">Summary paused. Progress saved.</string>
+    <string name="summary_pause_error">Summary interrupted. Progress saved.</string>
+    <string name="summary_retry_at">Can resume from %1$s %2$s</string>
+    <string name="action_resume_summary">Resume summary</string>
+    <string name="action_restart_summary">Start summary over</string>
+    <string name="summary_progress_final_pending">Final summary remaining</string>
 </resources>

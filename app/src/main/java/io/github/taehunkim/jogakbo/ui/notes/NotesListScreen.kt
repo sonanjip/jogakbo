@@ -107,6 +107,8 @@ fun NotesListScreen(
     val res = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val notes by c.db.noteDao().observeAll().collectAsStateWithLifecycle(emptyList())
+    val summaryRuns by c.db.noteDao().observeSummaryRuns().collectAsStateWithLifecycle(emptyList())
+    val summaryByNote = remember(summaryRuns) { summaryRuns.associateBy { it.noteId } }
     val needIndex by remember {
         c.settings.embeddingModelId.flatMapLatest { c.db.noteDao().observeNeedingEmbeddingIds(io.github.taehunkim.jogakbo.index.NoteIndexer.key(it)) }.map { it.toSet() }
     }.collectAsStateWithLifecycle(emptySet())
@@ -217,7 +219,8 @@ fun NotesListScreen(
             }
             // any of the chosen tags
             val tagged = if (tagFilter.isEmpty()) null else tagFilter.flatMap { notesWithTag[it].orEmpty() }.toSet()
-            val shown: List<Pair<NoteEntity, String?>> = (hits?.map { it.note to it.snippet }
+            val liveNotes = remember(notes, hits) { if (hits == null) emptyMap() else notes.associateBy { it.id } }
+            val shown: List<Pair<NoteEntity, String?>> = (hits?.mapNotNull { hit -> liveNotes[hit.note.id]?.let { it to hit.snippet } }
                 ?: notes.filter { kinds.isEmpty() || it.kind in kinds }.map { it to null })
                 .filter { tagged == null || it.first.id in tagged }
             if (shown.isEmpty()) {
@@ -227,7 +230,7 @@ fun NotesListScreen(
             } else LazyColumn(Modifier.fillMaxSize().testTag("notes_list")) {
                 items(shown, key = { it.first.id }) { (n, snippet) ->
                     NoteRow(n, snippet, tagsOf[n.id].orEmpty(), indexWaiting = n.id in needIndex,
-                        selected = n.id in selected,
+                        selected = n.id in selected, summaryRun = summaryByNote[n.id],
                         onLongClick = { selected = if (n.id in selected) selected - n.id else if (selected.size < 10) selected + n.id else selected },
                         onClick = { if (selected.isEmpty()) onOpen(n.id) else selected = if (n.id in selected) selected - n.id else if (selected.size < 10) selected + n.id else selected })
                     HorizontalDivider()
@@ -369,7 +372,7 @@ fun NotesListScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoteRow(n: NoteEntity, snippet: String?, tags: List<String>, indexWaiting: Boolean = false, selected: Boolean = false, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
+private fun NoteRow(n: NoteEntity, snippet: String?, tags: List<String>, indexWaiting: Boolean = false, selected: Boolean = false, summaryRun: io.github.taehunkim.jogakbo.data.db.SummaryRun? = null, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
     val ctx = LocalContext.current
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag("note_${n.id}"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(kindIcon(n.kind), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
@@ -385,7 +388,10 @@ private fun NoteRow(n: NoteEntity, snippet: String?, tags: List<String>, indexWa
                 tags.joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("note_tags_${n.id}"),
             )
-            if (n.sourceState == JobState.RUNNING || n.summaryState == JobState.RUNNING) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+            if (summaryRun != null) SummaryProgressBar(summaryRun, summaryRun.pause == io.github.taehunkim.jogakbo.data.db.SummaryPause.NONE)
+            else if (n.sourceState == JobState.RUNNING || n.summaryState == JobState.RUNNING) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
         }
     }
 }

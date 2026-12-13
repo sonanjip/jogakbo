@@ -76,6 +76,43 @@ class SummarizerTest {
         assertTrue(m.calls.any { it.second.contains(Regex("## Part 1 \\(Page 1 – Page \\d+\\)")) })
     }
 
+    @Test fun overflowSplitsOnlyTheFailedPartAndFinalRetryReusesItsResults() = runTest {
+        val inputs = mutableListOf<String>()
+        var splitOnce = false
+        var interruptFinal = true
+        val model = object : TextModel {
+            override val contextTokens = 2048
+            override val modelId = "local"
+            override suspend fun generate(system: String, user: String, onToken: (String) -> Unit): String {
+                inputs += user
+                if (system.contains("take notes on part 2 of") && !splitOnce) {
+                    splitOnce = true
+                    error("input exceeds the context window")
+                }
+                if (system.contains("notes on its parts") && interruptFinal) error("Disconnected")
+                return "- Detail."
+            }
+        }
+        val checkpoint = MemorySummaryCheckpoint()
+        val request = req(pages).copy(kind = NoteKind.DOCUMENT)
+        try {
+            Summarizer(model).summarize(request, checkpoint) {}
+            org.junit.Assert.fail("Expected a failure during final synthesis")
+        } catch (e: IllegalStateException) {
+            assertEquals("Disconnected", e.message)
+        }
+        assertTrue(splitOnce)
+        assertEquals(1, inputs.count { it == inputs.first() })
+        assertTrue(checkpoint.load("0:1/0")?.text?.isNotBlank() == true)
+        assertTrue(checkpoint.load("0:1/1")?.text?.isNotBlank() == true)
+        val finalPrompt = inputs.last()
+        val firstAttemptCalls = inputs.size
+        interruptFinal = false
+        assertEquals("- Detail.", Summarizer(model).summarize(request, checkpoint) {})
+        assertEquals(firstAttemptCalls + 1, inputs.size)
+        assertEquals(finalPrompt, inputs.last())
+    }
+
     @Test fun aNonShrinkingSummaryFailsInsteadOfDroppingTheRest() = runTest {
         val expanding = object : TextModel {
             override val contextTokens = 2048

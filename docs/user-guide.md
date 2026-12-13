@@ -26,6 +26,15 @@ Recordings have a player: tap a line to play from there. YouTube notes list the 
 video at that time. A link or audio file that failed shows *Retry*. The ⋮ menu shares the note as Markdown, deletes
 its audio (keeping the text) or deletes the note.
 
+For long notes, the list, detail screen and notification show how many parts of the current summary stage are
+finished and how many remain. The final summary has its own stage. After a temporary failure Jogakbo can continue
+automatically. To continue yourself, open the note and tap **Resume summary** when it becomes available. **Start
+summary over** lets you change the instructions or use a different model. **Stop** in the notification pauses the
+summary until you resume it. Completed parts are saved even if the app closes.
+
+Keep Jogakbo open for Gemini Nano summaries. When AICore limits usage, the note shows when another attempt can
+start. Opening Jogakbo after that time lets an automatic retry continue from the saved progress.
+
 ## Tags
 
 Notes carry tags, shown as `#tag` in the list and as chips on the note. With *Tag notes automatically* on (Settings ›

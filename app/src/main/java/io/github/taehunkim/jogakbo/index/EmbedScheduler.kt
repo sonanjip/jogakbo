@@ -144,13 +144,19 @@ class EmbedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         var summarized = 0
         var summariesBlocked = false
         if (!auto) {
-            val ids = dao.deferredSummaries() + if (source == "now") dao.failedSummaries() else emptyList()
+            val manual = source == "now"
+            val retry = if (manual) dao.failedSummaries() + dao.manuallyResumableSummaries(System.currentTimeMillis()) else emptyList()
+            val ids = (dao.deferredSummaries() + retry).distinct()
             for ((i, id) in ids.withIndex()) {
                 if (!keepGoing()) break
                 val title = dao.get(id)?.title.orEmpty()
                 report(STAGE_SUMMARY, i, ids.size, title, id)
-                runCatching { setForeground(summaryInfo(title, i, ids.size)) }
-                val ok = try { c.summaryJob.run(id, keepWaiting = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { true }
+                runCatching { setForeground(summaryInfo(title, i, ids.size, id)) }
+                val ok = c.summaryJob.run(id, keepWaiting = true, allowManual = manual) { stage ->
+                    val label = io.github.taehunkim.jogakbo.jobs.summaryProgressText(applicationContext, stage)
+                    report(STAGE_SUMMARY, i, ids.size, "$title · $label", id)
+                    runCatching { setForeground(summaryInfo("$title · $label", stage.done, stage.total, id)) }
+                }
                 // the language model is out of reach: the rest would fail the same way; they wait for the next pass
                 if (!ok) { summariesBlocked = true; break }
                 if (dao.get(id)?.summaryState == io.github.taehunkim.jogakbo.data.db.JobState.DONE) summarized++
@@ -175,9 +181,9 @@ class EmbedWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         runCatching { setProgress(workDataOf(PROGRESS_STAGE to stage, PROGRESS_DONE to done, PROGRESS_TOTAL to total, PROGRESS_NOTE to note, PROGRESS_NOTE_ID to noteId)) }
     }
 
-    private fun summaryInfo(title: String, done: Int, total: Int) = Notifications.foregroundInfo(
+    private fun summaryInfo(title: String, done: Int, total: Int, noteId: Long) = Notifications.foregroundInfo(
         Notifications.ID_EMBED,
-        Notifications.progress(applicationContext, id, applicationContext.getString(R.string.job_summarizing), title, done, total, null),
+        Notifications.progress(applicationContext, id, applicationContext.getString(R.string.job_summarizing), title, done, total, noteId, summaryNoteId = noteId),
     )
 
     /** True when a note that asked for "now" still needs embedding or tags (so an automatic pass has work). */

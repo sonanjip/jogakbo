@@ -23,6 +23,7 @@ import java.util.UUID
 interface NoteJobs {
     fun fetchSource(noteId: Long, kind: NoteKind)
     fun summarize(noteId: Long)
+    fun scheduleSummaryResume(noteId: Long, generation: String, retryAt: Long) {}
     fun index(noteId: Long)
     fun tag(noteId: Long)
     fun cancel(noteId: Long)
@@ -66,7 +67,7 @@ class NoteRepository(
     suspend fun updateMemo(id: Long, title: String, body: String) {
         val n = dao.get(id) ?: return
         val now = clock()
-        dao.update(n.copy(title = titleFor(title, body, n.createdAt), body = body, updatedAt = now))
+        dao.editSummaryInput(n.copy(title = titleFor(title, body, n.createdAt), body = body, updatedAt = now), UUID.randomUUID().toString())
         jobs.noteChanged()
     }
 
@@ -74,7 +75,7 @@ class NoteRepository(
     suspend fun updateSummary(id: Long, summary: String) {
         val n = dao.get(id) ?: return
         val text = summary.trim()
-        dao.update(
+        dao.replaceEditedSummary(
             n.copy(
                 summary = text.ifEmpty { null }, summaryEdited = text.isNotEmpty(),
                 summaryState = if (text.isEmpty()) JobState.NONE else JobState.DONE, summaryError = null, updatedAt = clock(),
@@ -212,9 +213,12 @@ class NoteRepository(
 
     /** Make (or remake) the summary with [prompt] (null keeps the note's last one), right away: the user asked. */
     suspend fun requestSummary(id: Long, prompt: String? = null) {
-        val n = dao.get(id) ?: return
-        dao.update(n.copy(summaryPrompt = prompt?.trim()?.ifEmpty { null } ?: n.summaryPrompt, summaryState = JobState.QUEUED, summaryError = null))
+        dao.restartSummary(id, prompt)
         jobs.summarize(id)
+    }
+
+    suspend fun resumeSummary(id: Long) {
+        if (dao.requeueSummary(id, clock())) jobs.summarize(id)
     }
 
     /** Try the source again (a link that failed to load, a transcription that failed). */

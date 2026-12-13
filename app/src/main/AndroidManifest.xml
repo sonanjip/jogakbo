@@ -118,6 +118,8 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <receiver android:name=".jobs.StopSummaryReceiver" android:exported="false" />
+
         <!-- WorkManager foreground work (fetching, transcribing, summarizing, embedding) -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

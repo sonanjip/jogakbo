@@ -43,9 +43,14 @@ object Notifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun progress(ctx: Context, workId: UUID, title: String, text: String?, done: Int, total: Int, noteId: Long?): Notification {
+    fun progress(ctx: Context, workId: UUID, title: String, text: String?, done: Int, total: Int, noteId: Long?, summaryNoteId: Long? = null): Notification {
         ensureChannels(ctx)
-        val cancel = WorkManager.getInstance(ctx).createCancelPendingIntent(workId)
+        val cancel = if (summaryNoteId == null) WorkManager.getInstance(ctx).createCancelPendingIntent(workId)
+        else PendingIntent.getBroadcast(ctx, 0, Intent(ctx, io.github.taehunkim.jogakbo.jobs.StopSummaryReceiver::class.java)
+            .setData(android.net.Uri.parse("jogakbo:summary-stop/$workId/$summaryNoteId"))
+            .putExtra(io.github.taehunkim.jogakbo.jobs.NoteWorker.KEY_NOTE, summaryNoteId)
+            .putExtra(io.github.taehunkim.jogakbo.jobs.StopSummaryReceiver.EXTRA_WORK_ID, workId.toString()),
+            PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(ctx, CH_JOBS)
             .setSmallIcon(R.drawable.ic_stat_note)
             .setContentTitle(title)

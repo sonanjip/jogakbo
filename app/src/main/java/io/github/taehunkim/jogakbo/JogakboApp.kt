@@ -19,7 +19,6 @@ import io.github.taehunkim.jogakbo.jobs.SourceJob
 import io.github.taehunkim.jogakbo.jobs.SummaryJob
 import io.github.taehunkim.jogakbo.jobs.WorkJobs
 import io.github.taehunkim.jogakbo.ml.ModelHost
-import io.github.taehunkim.jogakbo.notes.NoteJobs
 import io.github.taehunkim.jogakbo.notes.NoteRepository
 import io.github.taehunkim.jogakbo.record.RecordingService
 import io.github.taehunkim.jogakbo.search.NoteSearch
@@ -46,9 +45,26 @@ class AppContainer(val context: Context) {
     val processingLock = kotlinx.coroutines.sync.Mutex()
     val http = UrlConnectionHttp()
     val embedScheduler = EmbedScheduler(context, settings, appScope)
-    val jobs: NoteJobs = WorkJobs(context) { embedScheduler.onNoteChanged() }
+    val jobs = WorkJobs(context) { embedScheduler.onNoteChanged() }
     val notes by lazy { NoteRepository(context, db.noteDao(), jobs, defaultNow = { settings.embedMode.first() == EmbedMode.IMMEDIATE }) }
-    val summaryJob by lazy { SummaryJob(context, db.noteDao(), models, settings, jobs) }
+    private val summaryScreenVisible = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private var startedActivities = 0
+
+    // MainActivity and its share activity can overlap when one launches the other.
+    fun activityStarted() {
+        startedActivities++
+        summaryScreenVisible.value = true
+    }
+
+    fun activityStopped() {
+        startedActivities--
+        summaryScreenVisible.value = startedActivities > 0
+    }
+
+    val summaryJob by lazy {
+        SummaryJob(context, db.noteDao(), models, settings, jobs,
+            visible = { summaryScreenVisible.value }, awaitBackground = { summaryScreenVisible.first { !it } })
+    }
     val sourceJob by lazy { SourceJob(context, db.noteDao(), http, models, settings, jobs, { notes.audioDir }) }
     val indexer by lazy { NoteIndexer(db.noteDao(), models) }
     val tagger by lazy { io.github.taehunkim.jogakbo.tags.NoteTagger(db.noteDao(), db.tagDao(), { models.decider() }) }
@@ -90,6 +106,12 @@ class JogakboApp : Application() {
             container.models.refresh()
             // a recording the app was killed during: finish it from its raw audio
             val dao = container.db.noteDao()
+            for (id in dao.pendingSummaries()) container.jobs.recoverSummary(id)
+            for (run in dao.observeSummaryRuns().first()) {
+                if (run.autoResume && run.retryAt > 0) {
+                    container.jobs.scheduleSummaryResume(run.noteId, run.generation, run.retryAt)
+                }
+            }
             for (id in dao.pendingSources()) {
                 val n = dao.get(id) ?: continue
                 if (RecordingService.current.value?.noteId == id) continue

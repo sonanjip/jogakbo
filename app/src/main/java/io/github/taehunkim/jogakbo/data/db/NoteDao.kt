@@ -44,6 +44,102 @@ interface NoteDao {
     @Query("UPDATE notes SET summary = :summary, summaryState = 'DONE', summaryError = NULL, summaryModel = :model, summaryEdited = 0, updatedAt = :now WHERE id = :id")
     suspend fun setSummary(id: Long, summary: String, model: String?, now: Long)
 
+    @Query("SELECT * FROM summary_runs")
+    fun observeSummaryRuns(): Flow<List<SummaryRun>>
+
+    @Query("SELECT * FROM summary_runs WHERE noteId = :id")
+    fun observeSummaryRun(id: Long): Flow<SummaryRun?>
+
+    @Query("SELECT * FROM summary_runs WHERE noteId = :id")
+    suspend fun summaryRun(id: Long): SummaryRun?
+
+    @Insert
+    suspend fun insertSummaryRun(run: SummaryRun)
+
+    @Update
+    suspend fun updateSummaryRun(run: SummaryRun)
+
+    @Query("DELETE FROM summary_runs WHERE noteId = :id")
+    suspend fun deleteSummaryRun(id: Long)
+
+    @Query("SELECT * FROM summary_steps WHERE noteId = :id AND stepKey = :key")
+    suspend fun summaryStep(id: Long, key: String): SummaryStepEntity?
+
+    @Insert
+    suspend fun insertSummaryStep(step: SummaryStepEntity)
+
+    @Transaction
+    suspend fun startSummaryRun(id: Long, generation: String): SummaryRun? {
+        val note = get(id) ?: return null
+        if (note.summaryState == JobState.DONE) return null
+        return summaryRun(id) ?: SummaryRun(id, generation).also { insertSummaryRun(it) }
+    }
+
+    @Transaction
+    suspend fun saveSummaryRun(expected: SummaryRun, run: SummaryRun, state: JobState, error: String? = null): Boolean {
+        if (summaryRun(run.noteId) != expected) return false
+        updateSummaryRun(run)
+        setSummaryState(run.noteId, state, error)
+        return true
+    }
+
+    @Transaction
+    suspend fun saveSummaryStep(run: SummaryRun, key: String, text: String?): Boolean {
+        val current = summaryRun(run.noteId) ?: return false
+        if (current.generation != run.generation || current.pause != SummaryPause.NONE) return false
+        insertSummaryStep(SummaryStepEntity(run.noteId, key, text))
+        updateSummaryRun(run)
+        return true
+    }
+
+    @Transaction
+    suspend fun finishSummary(run: SummaryRun, text: String, model: String, now: Long): Boolean {
+        val current = summaryRun(run.noteId) ?: return false
+        if (current.generation != run.generation || current.pause != SummaryPause.NONE) return false
+        setSummary(run.noteId, text, model, now)
+        deleteSummaryRun(run.noteId)
+        return true
+    }
+
+    @Transaction
+    suspend fun restartSummary(id: Long, prompt: String?) {
+        val note = get(id) ?: return
+        deleteSummaryRun(id)
+        update(note.copy(summaryPrompt = prompt?.trim()?.ifEmpty { null } ?: note.summaryPrompt,
+            summaryState = JobState.QUEUED, summaryError = null))
+    }
+
+    @Transaction
+    suspend fun replaceEditedSummary(note: NoteEntity) {
+        deleteSummaryRun(note.id)
+        update(note)
+    }
+
+    @Transaction
+    suspend fun requeueSummary(id: Long, now: Long): Boolean {
+        val run = summaryRun(id) ?: return false
+        if (run.pause in setOf(SummaryPause.NONE, SummaryPause.CHANGED) || run.retryAt > now) return false
+        updateSummaryRun(run.copy(pause = SummaryPause.NONE, retryAt = 0, retries = 0, autoResume = false))
+        setSummaryState(id, JobState.QUEUED)
+        return true
+    }
+
+    @Transaction
+    suspend fun editSummaryInput(note: NoteEntity, generation: String) {
+        val run = summaryRun(note.id)
+        if (run != null) {
+            updateSummaryRun(run.copy(generation = generation, pause = SummaryPause.CHANGED, autoResume = false, retryAt = 0))
+        }
+        update(if (run == null) note else note.copy(summaryState = JobState.DEFERRED, summaryError = null))
+    }
+
+    @Transaction
+    suspend fun stopSummary(id: Long) {
+        val run = summaryRun(id) ?: startSummaryRun(id, java.util.UUID.randomUUID().toString()) ?: return
+        updateSummaryRun(run.copy(generation = java.util.UUID.randomUUID().toString(), pause = SummaryPause.STOPPED, autoResume = false))
+        setSummaryState(id, JobState.DEFERRED)
+    }
+
     @Query("UPDATE notes SET sourceState = :state, sourceError = :error WHERE id = :id")
     suspend fun setSourceState(id: Long, state: JobState, error: String? = null)
 
@@ -52,12 +148,15 @@ interface NoteDao {
     suspend fun pendingSummaries(): List<Long>
 
     /** Summaries waiting for their time whose original is ready. */
-    @Query("SELECT id FROM notes WHERE summaryState = 'DEFERRED' AND sourceState IN ('NONE','DONE','FAILED') ORDER BY updatedAt DESC")
+    @Query("SELECT id FROM notes WHERE summaryState = 'DEFERRED' AND id NOT IN (SELECT noteId FROM summary_runs WHERE pause != 'MODEL' OR signature IS NOT NULL) AND sourceState IN ('NONE','DONE','FAILED') ORDER BY updatedAt DESC")
     suspend fun deferredSummaries(): List<Long>
 
     /** Summaries that failed and have no text yet: "Summarize, index and tag now" tries them again. */
-    @Query("SELECT id FROM notes WHERE summaryState = 'FAILED' AND summary IS NULL AND sourceState IN ('NONE','DONE','FAILED') ORDER BY updatedAt DESC")
+    @Query("SELECT id FROM notes WHERE summaryState = 'FAILED' AND summary IS NULL AND id NOT IN (SELECT noteId FROM summary_runs) AND sourceState IN ('NONE','DONE','FAILED') ORDER BY updatedAt DESC")
     suspend fun failedSummaries(): List<Long>
+
+    @Query("SELECT noteId FROM summary_runs WHERE autoResume = 0 AND retryAt <= :now AND pause IN ('MODEL','ERROR','RETRY','BUSY','QUOTA')")
+    suspend fun manuallyResumableSummaries(now: Long): List<Long>
 
     @Query("SELECT COUNT(*) FROM notes WHERE summaryState = 'DEFERRED' AND sourceState IN ('NONE','DONE','FAILED')")
     fun observeDeferredSummaries(): Flow<Int>

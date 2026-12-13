@@ -2,7 +2,7 @@
 
 - `source scripts/env.sh` sets JAVA_HOME (Android Studio's JBR), ANDROID_HOME, PATH, `APP_ID`.
 - `local.properties`: `sdk.dir=…` and `ondolsaem.dir=../ondolsaem` to build the OndolSaem SDK from the sibling
-  checkout (composite build); without it the SDK comes from JitPack (`com.github.sonanjip:ondolsaem:sdk-v0.8.1`, API 3 for the decision model).
+  checkout (composite build); without it the SDK comes from JitPack (`com.github.sonanjip:ondolsaem:sdk-v0.9.0`, API 7 for Gemini Nano retry information).
 - Build and check: `./gradlew assembleDebug testDebugUnitTest lintDebug`.
 - Instrumented tests: `./gradlew installDebug installDebugAndroidTest`, then
   `adb shell am instrument -w io.github.taehunkim.jogakbo.test/androidx.test.runner.AndroidJUnitRunner`
@@ -12,7 +12,7 @@
   without the model or the fixture: `adb push long_talk.wav /data/local/tmp/` (Nunsori's `make-audio-fixtures.sh`), then
   `adb shell run-as io.github.taehunkim.jogakbo cp /data/local/tmp/long_talk.wav cache/`. Its
   `koreanNotesGetTheRightTags` runs OndolSaem's real decision model on Korean notes with the Korean example tags (logs
-  every score; skipped without the model). `MigrationTest` checks schema 1 → 2 against `app/schemas`.
+  every score; skipped without the model). `MigrationTest` checks schemas 1 and 2 migrating to the current schema against `app/schemas`. `SummaryRetryTest` exercises saved progress and Gemini Nano retry behavior with a fake model and clock.
 - The emulator's host microphone (`adb emu avd hostmicon`) may only deliver silence (macOS microphone access); use
   `RealModelTest` or an audio file for transcription checks.
 - Scripts: `scripts/run.sh` (install and start), `scripts/screenshot.sh`, `scripts/logcat.sh`, `scripts/emu-start.sh`.

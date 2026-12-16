@@ -331,4 +331,5 @@
     <string name="action_resume_summary">Resume summary</string>
     <string name="action_restart_summary">Start summary over</string>
     <string name="summary_progress_final_pending">Final summary remaining</string>
+    <string name="recent_notes">Recent notes</string>
 </resources>

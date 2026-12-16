@@ -5,10 +5,12 @@
 An AI note app for Android whose AI runs on the phone: memos you write, web pages, YouTube videos and recordings, each with a summary on top and the original below. A **조각보** (jogakbo) is a Korean wrapping cloth sewn from scraps: scraps from the web, videos, recordings and your own memos become one place to look things up. *Journal Of Gathered Audio, Knowledge, Bookmarks & Originals.*
 
 <p>
-<img src="docs/images/demo.gif" width="260" alt="A memo is summarized on the phone, tagged, and found by meaning">
+<img src="docs/images/demo.gif" width="260" alt="Write a memo, watch the summary appear, add a tag, and find the memo through search.">
 </p>
 
-*A memo gets an on-device summary and tags, and is found by meaning ("a vacation schedule in the mountains" finds the Jeju trip plan).*
+*Write a memo, watch the summary appear, add a tag, and find the memo through search.*
+
+Emulator demo with a sample model response.
 
 | Part | App | What it does |
 |---|---|---|
@@ -20,6 +22,7 @@ An AI note app for Android whose AI runs on the phone: memos you write, web page
 
 | Feature | What it does |
 |---|---|
+| Library | Search and filter at the top, open a recent note, or use **+** to add a memo, link or recording. Note detail places the summary above the original. |
 | Memos | Markdown notes with a formatting toolbar (headings, bold, lists, checklists, quotes, code, links) and a preview; optional summary |
 | Web pages | Share or paste a link: the article is extracted as Markdown and summarized |
 | YouTube | Title, channel, description and subtitles (manual or generated) are saved and summarized; tapping a subtitle line opens the video at that time |

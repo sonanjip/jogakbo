@@ -6,6 +6,10 @@ Jogakbo shows what it needs: OndolSaem with its models (language model for summa
 recordings, embedding model for search by meaning) and the notification and microphone permissions. Memos, links,
 word search and export work without OndolSaem.
 
+## Library
+
+Search and filter above **Recent notes**. Each card shows the note’s source, preview and tags when available. Tap to read or long-press to select notes.
+
 ## Adding notes (+ button)
 
 - **New memo**: a title (empty: the first line is used) and the text. The toolbar above the text adds Markdown:

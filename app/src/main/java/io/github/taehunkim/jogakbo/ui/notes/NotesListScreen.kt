@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -199,7 +201,8 @@ fun NotesListScreen(
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, stringResource(R.string.action_clear)) } },
                 placeholder = { Text(stringResource(R.string.search_hint)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("search"),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).testTag("search"),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
             )
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NoteKind.entries.forEach { k ->
@@ -228,12 +231,18 @@ fun NotesListScreen(
                     Text(stringResource(if (hits != null) R.string.search_none else R.string.notes_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else LazyColumn(Modifier.fillMaxSize().testTag("notes_list")) {
+                if (query.isBlank()) item {
+                    Text(
+                        stringResource(R.string.recent_notes),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
                 items(shown, key = { it.first.id }) { (n, snippet) ->
                     NoteRow(n, snippet, tagsOf[n.id].orEmpty(), indexWaiting = n.id in needIndex,
                         selected = n.id in selected, summaryRun = summaryByNote[n.id],
                         onLongClick = { selected = if (n.id in selected) selected - n.id else if (selected.size < 10) selected + n.id else selected },
                         onClick = { if (selected.isEmpty()) onOpen(n.id) else selected = if (n.id in selected) selected - n.id else if (selected.size < 10) selected + n.id else selected })
-                    HorizontalDivider()
                 }
             }
         }
@@ -374,10 +383,18 @@ fun NotesListScreen(
 @Composable
 private fun NoteRow(n: NoteEntity, snippet: String?, tags: List<String>, indexWaiting: Boolean = false, selected: Boolean = false, summaryRun: io.github.taehunkim.jogakbo.data.db.SummaryRun? = null, onLongClick: () -> Unit = {}, onClick: () -> Unit) {
     val ctx = LocalContext.current
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 12.dp).testTag("note_${n.id}"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(kindIcon(n.kind), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(if (selected) cs.primaryContainer else cs.surfaceVariant.copy(alpha = 0.5f))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp).testTag("note_${n.id}"),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(kindIcon(n.kind), null, tint = cs.primary, modifier = Modifier.padding(top = 2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text((if (selected) "✓ " else "") + n.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text((if (selected) "✓ " else "") + n.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val preview = snippet ?: NoteSearch.snippet(n.summary ?: n.body)
             if (preview.isNotBlank()) Text(preview, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

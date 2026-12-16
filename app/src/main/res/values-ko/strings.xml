@@ -331,4 +331,5 @@
     <string name="action_resume_summary">요약 이어하기</string>
     <string name="action_restart_summary">처음부터 다시 요약</string>
     <string name="summary_progress_final_pending">최종 요약 1개 남음</string>
+    <string name="recent_notes">최근 노트</string>
 </resources>

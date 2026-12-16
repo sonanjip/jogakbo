@@ -133,7 +133,7 @@ fun NoteDetailScreen(noteId: Long, onBack: () -> Unit, onEdit: () -> Unit, onEdi
         },
     ) { pad ->
         if (n == null) return@Scaffold
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Header(n)
             NoteTags(noteId)
             NoteProcessingCard(n)
@@ -189,7 +189,7 @@ fun NoteDetailScreen(noteId: Long, onBack: () -> Unit, onEdit: () -> Unit, onEdi
 private fun Header(n: NoteEntity) {
     val ctx = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(n.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("note_title"))
+        Text(n.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag("note_title"))
         val meta = runCatching { JSONObject(n.sourceMeta ?: "{}") }.getOrDefault(JSONObject())
         val parts = listOfNotNull(
             stringResource(kindLabel(n.kind)), formatDate(ctx, n.createdAt),
@@ -234,8 +234,8 @@ private fun SummaryCard(n: NoteEntity, run: SummaryRun?, onSummarize: () -> Unit
         kotlinx.coroutines.delay((retryAt - System.currentTimeMillis()).coerceAtLeast(0))
         waitingForTime = false
     }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().animateContentSize().testTag("summary_card")) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().animateContentSize().testTag("summary_card")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.summary), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (n.summaryEdited) Text(stringResource(R.string.summary_edited), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(end = 4.dp))
